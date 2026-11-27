@@ -22,6 +22,17 @@ export default function Profile() {
       .catch((e) => setError(e.message));
   }, [id]);
 
+  // Remove an unlisted item from my inventory (delete_item)
+  async function removeItem(itemId) {
+    if (!window.confirm('Remove this item from your inventory?')) return;
+    try {
+      await api(`/api/items/${itemId}`, 'DELETE');
+      setInventory(inventory.filter((i) => i.item_id !== itemId));
+    } catch (err) {
+      window.alert(err.message);
+    }
+  }
+
   if (error) return <main className="wrap page"><div className="flash error">{error}</div></main>;
   if (!data) return <main className="wrap page"><p>Loading...</p></main>;
 
@@ -76,7 +87,12 @@ export default function Profile() {
                   <div style={{ marginTop: 8 }}>
                     {i.is_listed
                       ? <span className="badge green">Listed</span>
-                      : <Link className="btn ghost sm" to={`/listings/new?item=${i.item_id}`}>List it</Link>}
+                      : (
+                        <span className="row">
+                          <Link className="btn ghost sm" to={`/listings/new?item=${i.item_id}`}>List it</Link>
+                          <button className="btn ghost sm" onClick={() => removeItem(i.item_id)}>Remove</button>
+                        </span>
+                      )}
                   </div>
                 </div>
               </div>

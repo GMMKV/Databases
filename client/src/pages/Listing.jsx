@@ -15,9 +15,42 @@ export default function Listing() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    api(`/api/listings/${id}`).then(setListing).catch((e) => setError(e.message));
-  }, [id]);
+  const [edit, setEdit] = useState({ price: '', status: 'active' });
+
+  function loadListing() {
+    api(`/api/listings/${id}`)
+      .then((l) => {
+        setListing(l);
+        setEdit({ price: l.asking_price ?? '', status: l.status === 'cancelled' ? 'cancelled' : 'active' });
+      })
+      .catch((e) => setError(e.message));
+  }
+  useEffect(loadListing, [id]);
+
+  // Seller: save a new price or status (update_status_price)
+  async function saveListing(e) {
+    e.preventDefault();
+    setMessage('');
+    try {
+      await api(`/api/listings/${id}`, 'PUT', { asking_price: edit.price, status: edit.status });
+      setMessage('Listing updated.');
+      loadListing();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  // Seller: delete the listing (delete_listing), or cancel it if it has offers
+  async function deleteListing() {
+    if (!window.confirm('Delete this listing?')) return;
+    try {
+      const result = await api(`/api/listings/${id}`, 'DELETE');
+      if (result.deleted) navigate(`/users/${user.user_id}`);
+      else { setMessage(result.message); loadListing(); }
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
 
   const isSeller = user && listing && user.user_id === listing.seller_id;
 
@@ -93,7 +126,7 @@ export default function Listing() {
           <div style={{ marginTop: 26 }}>
             {!active ? null
               : !user ? <Link className="btn block lg" to="/signin">Sign in to buy</Link>
-              : isSeller ? <p className="muted">This is your listing.</p>
+              : isSeller ? <p className="muted" style={{ margin: 0 }}>This is your listing.</p>
               : (
                 <div className="stack">
                   {listing.asking_price !== null && (
@@ -110,7 +143,30 @@ export default function Listing() {
                   )}
                 </div>
               )}
-            {message && <p className="error-text">{message}</p>}
+            {isSeller && listing.status !== 'sold' && (
+              <form onSubmit={saveListing} style={{ marginTop: 20, paddingTop: 18, borderTop: '1px solid var(--line)' }}>
+                <h3>Edit listing</h3>
+                <div className="cols">
+                  <div className="field">
+                    <label htmlFor="edit-price">Price (USD)</label>
+                    <input type="number" id="edit-price" min="0" step="0.01" value={edit.price}
+                           onChange={(e) => setEdit({ ...edit, price: e.target.value })} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="edit-status">Status</label>
+                    <select id="edit-status" value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })}>
+                      <option value="active">Active</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="row">
+                  <button className="btn sm" type="submit">Save changes</button>
+                  <button className="btn danger sm" type="button" onClick={deleteListing}>Delete listing</button>
+                </div>
+              </form>
+            )}
+            {message && <p className={message === 'Listing updated.' ? 'small muted' : 'error-text'}>{message}</p>}
           </div>
         </div>
       </div>
