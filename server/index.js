@@ -1,13 +1,6 @@
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
-try {
-  const u = process.env.DATABASE_URL;
-  console.log('DATABASE_URL:', u ? `set, host = ${new URL(u).hostname || '(missing)'}` : 'NOT SET');
-} catch (e) {
-  console.log('DATABASE_URL: set, but could not be parsed:', e.message);
-}
-
 const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
