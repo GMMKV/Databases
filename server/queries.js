@@ -1,3 +1,12 @@
+// Every SQL statement the app runs.
+//
+// MS3: copied word for word from our Milestone 3 COMMANDS.sql (generated from
+//      that file, so the text is identical). The app passes values as $1, $2, ...
+// MS4: additional queries added while building the app, for data the MS3
+//      queries don't return (e.g. offer status, names for display) or for
+//      checks the app needs. MS3 queries are never edited; when a page needs
+//      more, an MS4 query runs alongside the MS3 one.
+
 const MS3 = {
   select_user: `
    SELECT u.user_id, u.name, u.phone, u.email, u.is_company, u.is_private, u.platform_currency,
@@ -201,6 +210,8 @@ const MS4 = {
    SELECT item_id FROM listing WHERE seller_id = $1 AND status = 'active'`,
   item_has_active_listing: `
    SELECT 1 FROM listing WHERE item_id = $1 AND status = 'active'`,
+  owns_item: `
+   SELECT 1 FROM item WHERE item_id = $1 AND user_id = $2`,
   search_listings: `
    SELECT l.listing_id, l.asking_price, l.asking_item, l.listing_date_time,
           i.name AS item_name, u.name AS seller_name
@@ -241,7 +252,7 @@ const MS4 = {
    WHERE o.offer_id = $1 AND o.listing_id = l.listing_id
      AND l.seller_id = $2 AND l.status = 'active' AND o.status = 'pending'`,
   ready_to_checkout: `
-   SELECT o.offer_id, l.seller_id
+   SELECT o.offer_id, l.seller_id, o.item_id AS trade_item_id
    FROM offer o
    JOIN listing l ON l.listing_id = o.listing_id
    LEFT JOIN transaction t ON t.offer_id = o.offer_id

@@ -17,6 +17,11 @@ export default function Listing() {
 
   const [edit, setEdit] = useState({ price: '', status: 'active' });
 
+  // Trade offers: pick one of my unlisted inventory items (+ optional cash)
+  const [trading, setTrading] = useState(false);
+  const [myItems, setMyItems] = useState([]);
+  const [trade, setTrade] = useState({ itemId: '', cash: '' });
+
   function loadListing() {
     api(`/api/listings/${id}`)
       .then((l) => {
@@ -63,6 +68,23 @@ export default function Listing() {
     setMessage('');
     try {
       await api(`/api/listings/${id}/offer`, 'POST', price === undefined ? {} : { price });
+      navigate('/cart');
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  function startTrade() {
+    setTrading(true);
+    setNegotiating(false);
+    api('/api/items/mine').then((items) => setMyItems(items.filter((i) => !i.is_listed))).catch(() => setMyItems([]));
+  }
+
+  async function sendTrade(e) {
+    e.preventDefault();
+    setMessage('');
+    try {
+      await api(`/api/listings/${id}/offer`, 'POST', { item_id: trade.itemId, price: trade.cash });
       navigate('/cart');
     } catch (err) {
       setMessage(err.message);
@@ -139,8 +161,36 @@ export default function Listing() {
                       <button className="btn" type="submit">Send offer</button>
                     </form>
                   ) : (
-                    <button className="btn ghost block lg" onClick={() => setNegotiating(true)}>Negotiate price</button>
+                    <button className="btn ghost block lg" onClick={() => { setNegotiating(true); setTrading(false); }}>Negotiate price</button>
                   )}
+                  {listing.asking_item && (trading ? (
+                    <form className="stack" onSubmit={sendTrade}>
+                      {myItems.length === 0 ? (
+                        <p className="small muted" style={{ margin: 0 }}>
+                          You have no unlisted items to trade. <Link to="/items/new">Add an item</Link> to your inventory first.
+                        </p>
+                      ) : (
+                        <>
+                          <div className="field" style={{ margin: 0 }}>
+                            <label htmlFor="trade-item">Item to offer</label>
+                            <select id="trade-item" value={trade.itemId} required
+                                    onChange={(e) => setTrade({ ...trade, itemId: e.target.value })}>
+                              <option value="">Choose from your inventory</option>
+                              {myItems.map((i) => <option key={i.item_id} value={i.item_id}>{i.name}</option>)}
+                            </select>
+                          </div>
+                          <div className="field" style={{ margin: 0 }}>
+                            <label htmlFor="trade-cash">Add cash (optional)</label>
+                            <input type="number" id="trade-cash" min="0" step="0.01" placeholder="0.00" value={trade.cash}
+                                   onChange={(e) => setTrade({ ...trade, cash: e.target.value })} />
+                          </div>
+                          <button className="btn block" type="submit">Send trade offer</button>
+                        </>
+                      )}
+                    </form>
+                  ) : (
+                    <button className="btn ghost block lg" onClick={startTrade}>Offer a trade</button>
+                  ))}
                 </div>
               )}
             {isSeller && listing.status !== 'sold' && (
@@ -182,7 +232,7 @@ export default function Listing() {
                   {offers.map((o) => (
                     <tr key={o.offer_id}>
                       <td><Link to={`/users/${o.buyer_id}`}>{o.buyer_name}</Link></td>
-                      <td>{o.price !== null ? money(o.price) : ''}{o.trade_item_name && ` + ${o.trade_item_name}`}</td>
+                      <td>{[o.trade_item_name && `Trade: ${o.trade_item_name}`, o.price !== null && money(o.price)].filter(Boolean).join(' + ')}</td>
                       <td className="muted">{date(o.date_time)}</td>
                       <td><span className={`badge ${o.status === 'accepted' ? 'green' : o.status === 'declined' ? 'red' : ''}`}>{o.status}</span></td>
                       <td style={{ textAlign: 'right' }}>

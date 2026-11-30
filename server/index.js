@@ -190,16 +190,30 @@ app.post('/api/listings/:id/offer', requireLogin, wrap(async (req, res) => {
   const open = await pool.query(Q.open_offer, [me, listingId]);
   if (open.rows.length) return res.status(409).json({ error: 'This item is already in your cart.' });
 
-  const price = req.body.price !== undefined && req.body.price !== '' ? Number(req.body.price) : listing.asking_price;
-  if (price === null || Number.isNaN(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Enter a valid price.' });
-  const fullPrice = listing.asking_price !== null && Number(price) >= Number(listing.asking_price);
+  // Trade offer: the buyer offers one of their own unlisted items (offer.item_id),
+  // optionally with some cash on top.
+  const tradeItemId = req.body.item_id ? Number(req.body.item_id) : null;
+  if (tradeItemId) {
+    const owned = await pool.query(Q.owns_item, [tradeItemId, me]);
+    if (!owned.rows.length) return res.status(403).json({ error: 'You can only offer items in your own inventory.' });
+    const listed = await pool.query(Q.item_has_active_listing, [tradeItemId]);
+    if (listed.rows.length) return res.status(400).json({ error: 'That item is listed for sale. Remove its listing before trading it.' });
+  }
+
+  const hasPrice = req.body.price !== undefined && req.body.price !== null && req.body.price !== '';
+  const price = hasPrice ? Number(req.body.price) : (tradeItemId ? null : listing.asking_price);
+  if (price === null && !tradeItemId) return res.status(400).json({ error: 'Enter a valid price.' });
+  if (price !== null && (Number.isNaN(price) || price < 0)) return res.status(400).json({ error: 'Enter a valid price.' });
+
+  // A full-price cash offer needs no approval, so it is marked accepted right away.
+  // Trade offers always wait for the seller to accept.
+  const fullPrice = !tradeItemId && listing.asking_price !== null && Number(price) >= Number(listing.asking_price);
 
   // insert_offer saves the offer as 'pending' (the column default).
-  // A full-price offer needs no approval, so it is marked accepted right away.
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const offerId = await insertAndGetId(client, Q.insert_offer, [me, listingId, null, price]);
+    const offerId = await insertAndGetId(client, Q.insert_offer, [me, listingId, tradeItemId, price]);
     if (fullPrice) await client.query(Q.set_offer_accepted, [offerId]);
     await client.query('COMMIT');
     res.status(201).json({ ok: true, status: fullPrice ? 'accepted' : 'pending' });
@@ -266,6 +280,15 @@ app.post('/api/checkout', requireLogin, wrap(async (req, res) => {
     await client.query('BEGIN');
     const transactionIds = [];
     for (const offer of ready) {
+      // A traded item must still be yours and not listed, or the trade can't happen.
+      if (offer.trade_item_id) {
+        const owned = await client.query(Q.owns_item, [offer.trade_item_id, me]);
+        const listed = await client.query(Q.item_has_active_listing, [offer.trade_item_id]);
+        if (!owned.rows.length || listed.rows.length) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({ error: 'An item you offered in a trade is no longer available. Remove that offer from your cart and try again.' });
+        }
+      }
       const { rows } = await client.query(Q.accept_offer_and_transact,
         [offer.offer_id, offer.seller_id, billingName, street.trim(), city.trim(), postal.trim()]);
       transactionIds.push(rows[0].transaction_id);
