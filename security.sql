@@ -70,6 +70,7 @@ CREATE ROLE danny_dev  LOGIN PASSWORD 'CHANGE_ME'  IN ROLE bitmarket_dev_readonl
 
 
 -- ---------------------------------------------------------------------
+<<<<<<< HEAD
 -- 4. ROW-LEVEL SECURITY: turned off
 -- ---------------------------------------------------------------------
 DO $$
@@ -83,6 +84,8 @@ END $$;
 
 
 -- ---------------------------------------------------------------------
+=======
+>>>>>>> 55b400457e372815ed496ed77a03286ca0f298c6
 -- Examples of taking privileges away (not run; shown for the report)
 -- ---------------------------------------------------------------------
 -- REVOKE DELETE ON review FROM bitmarket_app;          -- users could no longer delete reviews
